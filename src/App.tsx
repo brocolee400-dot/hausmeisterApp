@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, Lock, ShieldCheck, X } from 'lucide-react';
 import { AdminDispatcherTab } from './components/AdminDispatcherTab';
+import { AdminPinModal } from './components/AdminPinModal';
 import { BinsTab } from './components/BinsTab';
 import { BottomNav } from './components/BottomNav';
 import { CalendarTab } from './components/CalendarTab';
@@ -20,6 +21,7 @@ import { ReinigungModule } from './components/modules/ReinigungModule';
 import { UebergabeModule } from './components/modules/UebergabeModule';
 import { WinterdienstModule } from './components/modules/WinterdienstModule';
 import { ZaehlerstandModule } from './components/modules/ZaehlerstandModule';
+import { BrandingProvider, useBranding } from './i18n/BrandingContext';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { TaskTranslationProvider } from './i18n/TaskTranslationContext';
 import { pb, pocketbaseService } from './services/pocketbaseService';
@@ -62,7 +64,8 @@ function LoadingScreen() {
   );
 }
 
-export default function App() {
+function AppContent() {
+  const { branding } = useBranding();
   const [uiLanguage, setUiLanguage] = useState<LanguageCode>(() =>
     pocketbaseService.getSavedUiLanguage()
   );
@@ -115,6 +118,8 @@ export default function App() {
   const [createTaskDefaultObjectId, setCreateTaskDefaultObjectId] = useState<string | undefined>(
     undefined
   );
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [showAdminPinModal, setShowAdminPinModal] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
@@ -250,9 +255,22 @@ export default function App() {
     [tasks]
   );
 
-  const handleNavigateTab = useCallback((tab: ActiveTab) => {
-    setTasksTomorrowFilter(false);
-    setActiveTab(tab);
+  const handleNavigateTab = useCallback(
+    (tab: ActiveTab) => {
+      setTasksTomorrowFilter(false);
+      if (tab === 'disposition' && !adminUnlocked) {
+        setShowAdminPinModal(true);
+        return;
+      }
+      setActiveTab(tab);
+    },
+    [adminUnlocked]
+  );
+
+  const handleLockAdmin = useCallback(() => {
+    setAdminUnlocked(false);
+    setShowAdminPinModal(false);
+    setActiveTab('karte');
   }, []);
 
   const pendingBinsThisWeek = useMemo(() => {
@@ -305,6 +323,8 @@ export default function App() {
   const handleLogout = () => {
     pocketbaseService.clearAuth();
     setCurrentUserId(null);
+    setAdminUnlocked(false);
+    setShowAdminPinModal(false);
     if (pocketbaseService.isPocketBaseEnabled()) {
       setUsers([]);
       setObjects([]);
@@ -632,16 +652,41 @@ export default function App() {
             )}
 
             {activeTab === 'disposition' && currentUser.role === 'admin' && (
-              <AdminDispatcherTab
-                users={users}
-                objects={objects}
-                tasks={tasks}
-                timeEntries={timeEntries}
-                onAssignTask={(taskId, userId) =>
-                  handleUpdateTask(taskId, { assigned_to: userId })
-                }
-                onOpenTaskDetail={(task) => setSelectedTaskId(task.id)}
-              />
+              adminUnlocked ? (
+                <AdminDispatcherTab
+                  users={users}
+                  objects={objects}
+                  tasks={tasks}
+                  timeEntries={timeEntries}
+                  onAssignTask={(taskId, userId) =>
+                    handleUpdateTask(taskId, { assigned_to: userId })
+                  }
+                  onOpenTaskDetail={(task) => setSelectedTaskId(task.id)}
+                  onLockAdmin={handleLockAdmin}
+                />
+              ) : (
+                <div className="max-w-md mx-auto my-12 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-4">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-500">
+                    <Lock className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                      Admin-Bereich gesperrt
+                    </h2>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                      Bitte geben Sie die 4-stellige Admin-PIN ein, um auf Disposition &amp; Firmeneinstellungen zuzugreifen.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPinModal(true)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer min-h-[44px]"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>PIN eingeben</span>
+                  </button>
+                </div>
+              )
             )}
 
             {activeTab === 'winterdienst' && (
@@ -758,9 +803,28 @@ export default function App() {
           onCreateTask={handleCreateTask}
         />
       )}
+      {showAdminPinModal && (
+        <AdminPinModal
+          expectedPin={branding.adminPin}
+          onSuccess={() => {
+            setAdminUnlocked(true);
+            setShowAdminPinModal(false);
+            setActiveTab('disposition');
+          }}
+          onClose={() => setShowAdminPinModal(false)}
+        />
+      )}
         </div>
       )}
       </TaskTranslationProvider>
     </LanguageProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <BrandingProvider>
+      <AppContent />
+    </BrandingProvider>
   );
 }

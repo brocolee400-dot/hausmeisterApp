@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
+import { useBranding } from '../i18n/BrandingContext';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTaskTranslation } from '../i18n/TaskTranslationContext';
 import { SUPPORTED_LANGUAGES } from '../i18n/translations';
@@ -44,6 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
   onNavigateTab,
   activeTab,
 }) => {
+  const { branding } = useBranding();
   const { language, setLanguage, t } = useTranslation();
   const { isTranslating } = useTaskTranslation();
   const [notifOpen, setNotifOpen] = useState(false);
@@ -77,15 +79,23 @@ export const Header: React.FC<HeaderProps> = ({
           onClick={() => onNavigateTab('karte')}
           className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 rounded-lg"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 border border-slate-700">
-            <svg viewBox="0 0 32 32" className="w-5 h-5" fill="none" aria-hidden="true">
-              <path d="M16 5L5 14V26H10V16L16 11L22 16V26H27V14L16 5Z" fill="#F8FAFC" />
-              <rect x="13" y="17" width="6" height="9" rx="1" fill="#F97316" />
-              <circle cx="16" cy="13.5" r="1.5" fill="#F97316" />
-            </svg>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 border border-slate-700 overflow-hidden p-0.5">
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt={branding.companyName}
+                className="h-full w-full object-contain"
+              />
+            ) : (
+              <svg viewBox="0 0 32 32" className="w-5 h-5" fill="none" aria-hidden="true">
+                <path d="M16 5L5 14V26H10V16L16 11L22 16V26H27V14L16 5Z" fill="#F8FAFC" />
+                <rect x="13" y="17" width="6" height="9" rx="1" fill={branding.accentColor} />
+                <circle cx="16" cy="13.5" r="1.5" fill={branding.accentColor} />
+              </svg>
+            )}
           </span>
           <span className="font-display text-sm sm:text-base font-bold tracking-tight text-white">
-            HAUSMEISTER PRO
+            {branding.companyName}
           </span>
         </button>
 

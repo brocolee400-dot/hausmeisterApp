@@ -11,6 +11,7 @@ import {
   UserCheck,
   Wrench,
 } from 'lucide-react';
+import { useBranding } from '../i18n/BrandingContext';
 import { useTranslation } from '../i18n/LanguageContext';
 import { SUPPORTED_LANGUAGES } from '../i18n/translations';
 import { pocketbaseService } from '../services/pocketbaseService';
@@ -22,6 +23,7 @@ interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onSelectUser }) => {
+  const { branding } = useBranding();
   const { language, setLanguage, t, tRole } = useTranslation();
   const [selectedId, setSelectedId] = useState<string>(users[0]?.id ?? 'u1');
   const [email, setEmail] = useState<string>('');
@@ -119,15 +121,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onSelectUser })
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 sm:p-8 shadow-2xl">
         <div className="flex items-start justify-between gap-3 mb-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800 border border-slate-700">
-              <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none" aria-hidden="true">
-                <path d="M16 5L5 14V26H10V16L16 11L22 16V26H27V14L16 5Z" fill="#F8FAFC" />
-                <rect x="13" y="17" width="6" height="9" rx="1" fill="#F97316" />
-                <circle cx="16" cy="13.5" r="1.5" fill="#F97316" />
-              </svg>
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 overflow-hidden p-1">
+              {branding.logoUrl ? (
+                <img
+                  src={branding.logoUrl}
+                  alt={branding.companyName}
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none" aria-hidden="true">
+                  <path d="M16 5L5 14V26H10V16L16 11L22 16V26H27V14L16 5Z" fill="#F8FAFC" />
+                  <rect x="13" y="17" width="6" height="9" rx="1" fill={branding.accentColor} />
+                  <circle cx="16" cy="13.5" r="1.5" fill={branding.accentColor} />
+                </svg>
+              )}
             </div>
             <div>
-              <h1 className="font-display text-xl font-bold tracking-tight">HAUSMEISTER PRO</h1>
+              <h1 className="font-display text-xl font-bold tracking-tight">
+                {branding.companyName}
+              </h1>
               <p className="text-xs text-slate-400">{t('login.subtitle')}</p>
             </div>
           </div>

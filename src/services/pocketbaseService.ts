@@ -2,6 +2,7 @@ import {
   AppNotification,
   BinSchedule,
   CleaningLog,
+  CompanyBranding,
   DocLanguageCode,
   FacilityTask,
   GardenLog,
@@ -19,6 +20,11 @@ import { getISOWeekAndYear, getWeekStartEnd } from '../utils/dateUtils';
 import { normalizeBinTypes } from '../utils/binMeta';
 import { cleanPropertyObject, cleanPropertyObjectList } from '../utils/objectUtils';
 import { compressTaskPhotoIfNeeded } from '../utils/photoWatermark';
+import {
+  readCompanyBranding,
+  saveCompanyBranding,
+  sanitizeBranding,
+} from '../utils/branding';
 
 const STORAGE_KEYS = {
   users: 'hmpro_pb_users_v1',
@@ -35,6 +41,7 @@ const STORAGE_KEYS = {
   handoverProtocols: 'hmpro_pb_handover_protocols_v1',
   cleaningLogs: 'hmpro_pb_cleaning_logs_v1',
   gardenLogs: 'hmpro_pb_garden_logs_v1',
+  brandingRecordId: 'hmpro_pb_branding_record_id_v1',
 };
 
 export const pocketbaseConfig = {
@@ -50,6 +57,7 @@ export const pocketbaseConfig = {
     handover_protocols: 'handover_protocols',
     cleaning_logs: 'cleaning_logs',
     garden_logs: 'garden_logs',
+    company_branding: 'company_branding',
   },
 };
 
@@ -2123,6 +2131,148 @@ export const pocketbaseService = {
     const updated = list.filter((l) => l.id !== id);
     writeStorage(STORAGE_KEYS.gardenLogs, updated);
     return updated;
+  },
+
+  // --- COMPANY WHITE-LABEL BRANDING (company_branding) ---
+  async getCompanyBranding(): Promise<CompanyBranding> {
+    if (!this.isPocketBaseEnabled()) {
+      return readCompanyBranding();
+    }
+    try {
+      const baseUrl = pocketbaseConfig.baseUrl.replace(/\/$/, '');
+      const res = await fetch(
+        `${baseUrl}/api/collections/${pocketbaseConfig.collections.company_branding}/records?perPage=1`,
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            ...(pb.authStore.token ? { Authorization: `Bearer ${pb.authStore.token}` } : {}),
+          },
+        }
+      );
+      if (!res.ok) {
+        return readCompanyBranding();
+      }
+      const data = (await res.json()) as {
+        items?: Array<{
+          id: string;
+          collectionId?: string;
+          collectionName?: string;
+          company_name?: string;
+          logo_url?: string;
+          logo_file?: string;
+          logo_pdf_data_url?: string;
+          accent_color?: string;
+          street?: string;
+          postal_code?: string;
+          city?: string;
+          email?: string;
+          phone?: string;
+          website?: string;
+          admin_pin?: string;
+        }>;
+      };
+      const record = data.items?.[0];
+      if (!record) {
+        return readCompanyBranding();
+      }
+      try {
+        localStorage.setItem(STORAGE_KEYS.brandingRecordId, record.id);
+      } catch {
+        // ignore
+      }
+      const fileLogoUrl =
+        record.logo_file && record.id
+          ? `${baseUrl}/api/files/${record.collectionId || pocketbaseConfig.collections.company_branding}/${record.id}/${record.logo_file}`
+          : '';
+      const mapped = sanitizeBranding({
+        companyName: record.company_name,
+        logoUrl: record.logo_url || fileLogoUrl,
+        logoPdfDataUrl: record.logo_pdf_data_url || '',
+        accentColor: record.accent_color,
+        street: record.street,
+        postalCode: record.postal_code,
+        city: record.city,
+        email: record.email,
+        phone: record.phone,
+        website: record.website,
+        adminPin: record.admin_pin,
+      });
+      return saveCompanyBranding(mapped);
+    } catch {
+      return readCompanyBranding();
+    }
+  },
+
+  async saveCompanyBrandingRemote(branding: CompanyBranding): Promise<CompanyBranding> {
+    const savedLocal = saveCompanyBranding(branding);
+    if (!this.isPocketBaseEnabled()) {
+      return savedLocal;
+    }
+    const websiteNormalized =
+      savedLocal.website && !/^https?:\/\//i.test(savedLocal.website)
+        ? `https://${savedLocal.website}`
+        : savedLocal.website;
+
+    const payload = {
+      company_name: savedLocal.companyName,
+      logo_url: savedLocal.logoUrl,
+      logo_pdf_data_url: savedLocal.logoPdfDataUrl || '',
+      accent_color: savedLocal.accentColor,
+      street: savedLocal.street,
+      postal_code: savedLocal.postalCode,
+      city: savedLocal.city,
+      email: savedLocal.email,
+      phone: savedLocal.phone,
+      website: websiteNormalized,
+      admin_pin: savedLocal.adminPin,
+    };
+
+    let recordId = '';
+    try {
+      recordId = localStorage.getItem(STORAGE_KEYS.brandingRecordId) || '';
+    } catch {
+      recordId = '';
+    }
+
+    if (!recordId) {
+      const existing = await pbRequest<{ items?: Array<{ id: string }> }>(
+        `/api/collections/${pocketbaseConfig.collections.company_branding}/records?perPage=1`
+      );
+      recordId = existing?.items?.[0]?.id || '';
+    }
+
+    if (recordId) {
+      const updated = await pbRequest<{ id: string }>(
+        `/api/collections/${pocketbaseConfig.collections.company_branding}/records/${recordId}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        }
+      );
+      if (updated?.id) {
+        try {
+          localStorage.setItem(STORAGE_KEYS.brandingRecordId, updated.id);
+        } catch {
+          // ignore
+        }
+      }
+    } else {
+      const created = await pbRequest<{ id: string }>(
+        `/api/collections/${pocketbaseConfig.collections.company_branding}/records`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }
+      );
+      if (created?.id) {
+        try {
+          localStorage.setItem(STORAGE_KEYS.brandingRecordId, created.id);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return savedLocal;
   },
 
   resetAllData(): void {

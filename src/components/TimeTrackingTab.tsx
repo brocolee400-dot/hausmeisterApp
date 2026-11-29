@@ -67,12 +67,14 @@ export const TimeTrackingTab: React.FC<TimeTrackingTabProps> = ({
     return () => window.clearInterval(id);
   }, [todayEntry]);
 
-  // Compute live worked seconds & pause minutes for today
+  // Compute live worked seconds & pause seconds/minutes for today
   const liveStats = useMemo(() => {
     if (!todayEntry) {
       return {
         status: 'nicht_begonnen' as const,
         workSeconds: 0,
+        activePauseSeconds: 0,
+        totalPauseSeconds: 0,
         pauseMinutes: 0,
       };
     }
@@ -81,18 +83,21 @@ export const TimeTrackingTab: React.FC<TimeTrackingTabProps> = ({
       return {
         status: 'beendet' as const,
         workSeconds: todayEntry.total_work_minutes * 60,
+        activePauseSeconds: 0,
+        totalPauseSeconds: todayEntry.total_pause_minutes * 60,
         pauseMinutes: todayEntry.total_pause_minutes,
       };
     }
 
     const startMs = new Date(todayEntry.start_time).getTime();
-    let currentPauseSeconds = todayEntry.total_pause_minutes * 60;
+    let activePauseSeconds = 0;
     if (todayEntry.status === 'pause' && todayEntry.pause_started_at) {
-      currentPauseSeconds += Math.max(
+      activePauseSeconds = Math.max(
         0,
         Math.floor((nowMs - new Date(todayEntry.pause_started_at).getTime()) / 1000)
       );
     }
+    const currentPauseSeconds = todayEntry.total_pause_minutes * 60 + activePauseSeconds;
 
     const elapsedSeconds = Math.max(0, Math.floor((nowMs - startMs) / 1000));
     const workSeconds = Math.max(0, elapsedSeconds - currentPauseSeconds);
@@ -100,6 +105,8 @@ export const TimeTrackingTab: React.FC<TimeTrackingTabProps> = ({
     return {
       status: todayEntry.status,
       workSeconds,
+      activePauseSeconds,
+      totalPauseSeconds: currentPauseSeconds,
       pauseMinutes: Math.floor(currentPauseSeconds / 60),
     };
   }, [todayEntry, nowMs]);
@@ -171,10 +178,12 @@ export const TimeTrackingTab: React.FC<TimeTrackingTabProps> = ({
   const handleTogglePause = async () => {
     if (!todayEntry) return;
     if (todayEntry.status === 'aktiv') {
+      const nowIso = new Date().toISOString();
+      setNowMs(Date.now());
       await onUpsertTimeEntry({
         ...todayEntry,
         status: 'pause',
-        pause_started_at: new Date().toISOString(),
+        pause_started_at: nowIso,
       });
     } else if (todayEntry.status === 'pause') {
       await handleStartWork();
@@ -287,6 +296,20 @@ export const TimeTrackingTab: React.FC<TimeTrackingTabProps> = ({
           <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
             {t('time.netToday', { date: formatDateDE(todayStr) })}
           </p>
+
+          {liveStats.status === 'pause' && (
+            <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-2 rounded-xl border border-orange-300 dark:border-orange-500/50 bg-orange-50 dark:bg-orange-950/40 px-4 py-2 text-orange-600 dark:text-orange-400 shadow-xs">
+              <Pause className="w-4 h-4 fill-current shrink-0" />
+              <span className="font-mono text-base sm:text-lg font-bold tabular-nums">
+                Pause: {formatDurationHHMMSS(liveStats.totalPauseSeconds)}
+              </span>
+              {todayEntry && todayEntry.total_pause_minutes > 0 && (
+                <span className="font-mono text-xs font-semibold text-orange-700/80 dark:text-orange-300/80 tabular-nums border-l border-orange-300 dark:border-orange-500/40 pl-2">
+                  Aktuelle Pause: {formatDurationHHMMSS(liveStats.activePauseSeconds)}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* 3 Large Tactile Shift Buttons */}
           <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-2xl">

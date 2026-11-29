@@ -26,6 +26,11 @@ import {
   formatTimeDE,
 } from './dateUtils';
 import { getWinterLogActions } from './objectUtils';
+import {
+  formatCompanyContactLine,
+  hexToRgbTuple,
+  readCompanyBranding,
+} from './branding';
 
 function safePdfText(input: string, docLang: DocLanguageCode): string {
   if (docLang !== 'HR') return input;
@@ -42,6 +47,39 @@ function safePdfText(input: string, docLang: DocLanguageCode): string {
     .replace(/Ž/g, 'Z');
 }
 
+function getPdfBrandInfo() {
+  const branding = readCompanyBranding();
+  const accentRgb = hexToRgbTuple(branding.accentColor);
+  const logoCandidate = branding.logoPdfDataUrl || branding.logoUrl;
+  const logoFormat: 'PNG' | 'JPEG' | null = logoCandidate.startsWith('data:image/png')
+    ? 'PNG'
+    : logoCandidate.startsWith('data:image/jpeg') || logoCandidate.startsWith('data:image/jpg')
+      ? 'JPEG'
+      : null;
+  const contactLine = formatCompanyContactLine(branding);
+  return {
+    branding,
+    accentRgb,
+    logoDataUrl: logoFormat ? logoCandidate : '',
+    logoFormat,
+    contactLine,
+  };
+}
+
+function drawCompanyFooter(doc: jsPDF, yOverride?: number) {
+  const { branding, contactLine } = getPdfBrandInfo();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const footerLine = contactLine
+    ? `${branding.companyName}  ·  ${contactLine}`
+    : branding.companyName;
+  const y = yOverride ?? pageHeight - 7;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(sanitizeHelveticaText(footerLine), pageWidth / 2, y, { align: 'center' });
+}
+
 function drawBrandHeader(
   doc: jsPDF,
   subtitle: string,
@@ -50,28 +88,50 @@ function drawBrandHeader(
   docLang: DocLanguageCode
 ) {
   const pageWidth = doc.internal.pageSize.getWidth();
+  const { branding, accentRgb, logoDataUrl, logoFormat, contactLine } = getPdfBrandInfo();
+
   doc.setFillColor(15, 23, 42);
   doc.rect(0, 0, pageWidth, 32, 'F');
-  doc.setFillColor(249, 115, 22);
+  doc.setFillColor(accentRgb[0], accentRgb[1], accentRgb[2]);
   doc.rect(0, 32, pageWidth, 2, 'F');
+
+  let textLeftX = 16;
+  if (logoDataUrl && logoFormat) {
+    try {
+      doc.addImage(logoDataUrl, logoFormat, 16, 6.5, 17, 17);
+      textLeftX = 37;
+    } catch {
+      textLeftX = 16;
+    }
+  }
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(17);
-  doc.text('HAUSMEISTER PRO', 16, 14);
+  doc.setFontSize(16);
+  doc.text(sanitizeHelveticaText(branding.companyName), textLeftX, 13.5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9);
   doc.setTextColor(203, 213, 225);
-  doc.text(safePdfText(subtitle, docLang), 16, 22);
+  doc.text(sanitizeHelveticaText(safePdfText(subtitle, docLang)), textLeftX, 20.5);
+
+  if (contactLine) {
+    doc.setFontSize(7.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text(sanitizeHelveticaText(contactLine), textLeftX, 27.5);
+  }
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
-  doc.text(safePdfText(rightTop, docLang), pageWidth - 16, 14, { align: 'right' });
+  doc.text(sanitizeHelveticaText(safePdfText(rightTop, docLang)), pageWidth - 16, 13.5, {
+    align: 'right',
+  });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.text(safePdfText(rightSub, docLang), pageWidth - 16, 22, { align: 'right' });
+  doc.text(sanitizeHelveticaText(safePdfText(rightSub, docLang)), pageWidth - 16, 20.5, {
+    align: 'right',
+  });
 }
 
 export function exportMonthlyTimesheetPDF({
@@ -198,7 +258,8 @@ export function exportMonthlyTimesheetPDF({
     22,
     y + 14
   );
-  doc.setTextColor(249, 115, 22);
+  const { accentRgb } = getPdfBrandInfo();
+  doc.setTextColor(accentRgb[0], accentRgb[1], accentRgb[2]);
   doc.setFontSize(11);
   doc.text(
     safePdfText(`${L.monthNetTotal}: ${formatMinutesAsHoursDE(totalWorkMinutes)}`, docLang),
@@ -217,6 +278,8 @@ export function exportMonthlyTimesheetPDF({
   doc.setTextColor(100, 116, 139);
   doc.text(safePdfText(`${L.sigWorker} (${user.name})`, docLang), 16, y + 5);
   doc.text(safePdfText(L.sigDispatch, docLang), 122, y + 5);
+
+  drawCompanyFooter(doc);
 
   const safeMonth = monthLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
   doc.save(`Stundennachweis_${user.employee_id}_${safeMonth}.pdf`);
@@ -360,7 +423,8 @@ export function exportDailyWorkdayPDF({
   );
   doc.text(`Pausenzeit gesamt: ${entry.total_pause_minutes} ${L.minUnit}`, 22, y + 14.5);
 
-  doc.setTextColor(249, 115, 22);
+  const { accentRgb: workdayAccentRgb } = getPdfBrandInfo();
+  doc.setTextColor(workdayAccentRgb[0], workdayAccentRgb[1], workdayAccentRgb[2]);
   doc.setFontSize(11);
   doc.text(
     `Gesamtzeit (Netto): ${formatMinutesAsHoursDE(entry.total_work_minutes)}`,
@@ -385,6 +449,8 @@ export function exportDailyWorkdayPDF({
   );
   doc.text('Datum / Unterschrift Disposition', 122, sigY + 5);
 
+  drawCompanyFooter(doc);
+
   doc.save(`Tagesbericht_${entry.date}.pdf`);
 }
 
@@ -404,26 +470,55 @@ export function exportTasksReportPDF({
   const L = PDF_LABELS[docLang] ?? PDF_LABELS.DE;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const { branding, accentRgb, logoDataUrl, logoFormat, contactLine } = getPdfBrandInfo();
 
   doc.setFillColor(15, 23, 42);
-  doc.rect(0, 0, pageWidth, 26, 'F');
-  doc.setFillColor(249, 115, 22);
-  doc.rect(0, 26, pageWidth, 2, 'F');
+  doc.rect(0, 0, pageWidth, 28, 'F');
+  doc.setFillColor(accentRgb[0], accentRgb[1], accentRgb[2]);
+  doc.rect(0, 28, pageWidth, 2, 'F');
+
+  let leftTextX = 14;
+  if (logoDataUrl && logoFormat) {
+    try {
+      doc.addImage(logoDataUrl, logoFormat, 14, 5, 16, 16);
+      leftTextX = 34;
+    } catch {
+      leftTextX = 14;
+    }
+  }
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text(safePdfText(L.tasksHeader, docLang), 14, 13);
+  doc.setFontSize(15);
+  doc.text(sanitizeHelveticaText(`${branding.companyName} – ${safePdfText(L.tasksHeader, docLang)}`), leftTextX, 12.5);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(203, 213, 225);
   doc.text(
-    safePdfText(`${title}  |  ${L.statusDate}: ${new Date().toLocaleString(L.locale)}`, docLang),
-    14,
-    20
+    sanitizeHelveticaText(
+      safePdfText(`${title}  |  ${L.statusDate}: ${new Date().toLocaleString(L.locale)}`, docLang)
+    ),
+    leftTextX,
+    20.5
   );
 
-  let y = 36;
+  if (contactLine) {
+    const contactParts = [
+      [branding.street, [branding.postalCode, branding.city].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+      [branding.phone, branding.email, branding.website].filter(Boolean).join(' · '),
+    ].filter(Boolean);
+    doc.setFontSize(8);
+    doc.setTextColor(203, 213, 225);
+    if (contactParts[0]) {
+      doc.text(sanitizeHelveticaText(contactParts[0]), pageWidth - 14, 12.5, { align: 'right' });
+    }
+    if (contactParts[1]) {
+      doc.text(sanitizeHelveticaText(contactParts[1]), pageWidth - 14, 19.5, { align: 'right' });
+    }
+  }
+
+  let y = 37;
   doc.setFillColor(30, 41, 59);
   doc.rect(14, y, pageWidth - 28, 8, 'F');
   doc.setTextColor(255, 255, 255);
@@ -440,7 +535,8 @@ export function exportTasksReportPDF({
   doc.setFont('helvetica', 'normal');
 
   tasks.forEach((task, idx) => {
-    if (y > 188) {
+    if (y > 184) {
+      drawCompanyFooter(doc, pageHeight - 6);
       doc.addPage();
       y = 18;
     }
@@ -475,7 +571,15 @@ export function exportTasksReportPDF({
     y += 8;
   });
 
-  doc.save(`Hausmeister_Aufgabenbericht_${new Date().toISOString().slice(0, 10)}.pdf`);
+  drawCompanyFooter(doc, pageHeight - 6);
+
+  const safeBrand =
+    branding.companyName
+      .trim()
+      .replace(/[^\p{L}\p{N}_-]+/gu, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 32) || 'Hausmeister';
+  doc.save(`${safeBrand}_Aufgabenbericht_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
 // --- MODULE 1: Winterdienst & Streunachweis PDF ---
@@ -641,6 +745,8 @@ export function exportWinterLogPDF({
     16,
     sigY + 30
   );
+
+  drawCompanyFooter(doc);
 
   doc.save(
     `Streunachweis_${(obj?.name ?? 'Objekt').replace(/[^a-zA-Z0-9]/g, '_')}_${log.start_time.slice(0, 10)}.pdf`
@@ -1028,6 +1134,8 @@ export function exportHandoverProtocolPDF({
     }
   }
 
+  drawCompanyFooter(doc);
+
   doc.save(
     `Uebergabeprotokoll_${protocol.type}_${protocol.apartment.replace(/[^\p{L}\p{N}_-]+/gu, '_')}.pdf`
   );
@@ -1100,6 +1208,8 @@ export function exportCleaningReportPDF({
     doc.line(16, y + 7, pageWidth - 16, y + 7);
     y += 8;
   });
+
+  drawCompanyFooter(doc);
 
   doc.save(
     `Reinigungsnachweis_${(obj?.name ?? 'Objekte').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`
@@ -1207,6 +1317,8 @@ export function exportGardenBillingPDF({
     doc.line(16, y + 7.5, pageWidth - 16, y + 7.5);
     y += 9;
   });
+
+  drawCompanyFooter(doc);
 
   doc.save(
     `Leistungsnachweis_Garten_${(obj?.name ?? 'Objekte').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`
@@ -1805,6 +1917,8 @@ export function exportTaskProtocolPDF({
   doc.setFontSize(8);
   doc.setTextColor(51, 65, 85);
   doc.text(txt(labels.legalClause), pageWidth / 2, legalY + 1, { align: 'center' });
+
+  drawCompanyFooter(doc, Math.min(pageHeight - 5, legalY + 6));
 
   const datePart = (task.completed_at || task.due_date || new Date().toISOString()).slice(0, 10);
   const rawPropertyLabel = obj?.name || task.address || task.title || 'Objekt';

@@ -270,3 +270,18 @@ export type ActiveTab =
   | 'uebergabe'
   | 'reinigung'
   | 'garten';
+
+export interface CompanyBranding {
+  companyName: string;
+  logoUrl: string;
+  logoPdfDataUrl?: string;
+  accentColor: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  email: string;
+  phone: string;
+  website: string;
+  adminPin: string;
+}
+

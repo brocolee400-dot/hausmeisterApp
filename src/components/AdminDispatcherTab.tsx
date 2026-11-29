@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
+  ClipboardList,
   FileDown,
   Globe,
+  Lock,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -19,6 +22,7 @@ import { exportTasksReportPDF } from '../utils/pdfExport';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTaskTranslation } from '../i18n/TaskTranslationContext';
 import { DOC_LANGUAGE_OPTIONS, PDF_LABELS } from '../i18n/translations';
+import { AdminBrandingSettings } from './AdminBrandingSettings';
 
 interface AdminDispatcherTabProps {
   users: User[];
@@ -27,6 +31,7 @@ interface AdminDispatcherTabProps {
   timeEntries: TimeEntry[];
   onAssignTask: (taskId: string, userId: string) => Promise<void>;
   onOpenTaskDetail: (task: FacilityTask) => void;
+  onLockAdmin: () => void;
 }
 
 export const AdminDispatcherTab: React.FC<AdminDispatcherTabProps> = ({
@@ -36,9 +41,11 @@ export const AdminDispatcherTab: React.FC<AdminDispatcherTabProps> = ({
   timeEntries,
   onAssignTask,
   onOpenTaskDetail,
+  onLockAdmin,
 }) => {
   const { t, tCategory, tStatus, docLanguage, setDocLanguage, language } = useTranslation();
   const { getTaskTitle, ensureTaskTranslated } = useTaskTranslation();
+  const [adminSubTab, setAdminSubTab] = useState<'disposition' | 'branding'>('disposition');
   const [filterWorker, setFilterWorker] = useState<string>('alle');
   const todayStr = getTodayISODate();
 
@@ -63,40 +70,89 @@ export const AdminDispatcherTab: React.FC<AdminDispatcherTabProps> = ({
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <ShieldCheck className="w-6 h-6 text-orange-500" />
-            {t('admin.title')}
+            {adminSubTab === 'disposition' ? t('admin.title') : 'Firmen-Branding & Einstellungen'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            {t('admin.subtitle')}
+            {adminSubTab === 'disposition'
+              ? t('admin.subtitle')
+              : 'White-Label Firmenprofil, Markenfarbe, PDF-Briefkopf und Admin-PIN verwalten'}
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2.5">
+          {adminSubTab === 'disposition' && (
+            <button
+              type="button"
+              onClick={async () => {
+                const translatedTasks = await Promise.all(
+                  filteredTasks.map((item) => ensureTaskTranslated(item, language))
+                );
+                exportTasksReportPDF({
+                  tasks: translatedTasks,
+                  objects,
+                  users,
+                  docLang: docLanguage,
+                  title:
+                    filterWorker === 'alle'
+                      ? docLanguage === 'DE'
+                        ? 'Gesamtauswertung aller Objekte'
+                        : `${PDF_LABELS[docLanguage].tasksHeader} (${PDF_LABELS[docLanguage].allObjects})`
+                      : `${
+                          docLanguage === 'DE' ? 'Auswertung Mitarbeiter' : PDF_LABELS[docLanguage].colWorker
+                        }: ${users.find((u) => u.id === filterWorker)?.name ?? ''}`,
+                });
+              }}
+              className="flex items-center gap-2 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer min-h-[44px]"
+            >
+              <FileDown className="w-4 h-4" />
+              <span>{t('admin.exportTasksPdf')}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onLockAdmin}
+            className="flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer min-h-[44px]"
+          >
+            <Lock className="w-4 h-4 text-orange-500" />
+            <span>Admin sperren</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Admin Sub-Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
         <button
           type="button"
-          onClick={async () => {
-            const translatedTasks = await Promise.all(
-              filteredTasks.map((item) => ensureTaskTranslated(item, language))
-            );
-            exportTasksReportPDF({
-              tasks: translatedTasks,
-              objects,
-              users,
-              docLang: docLanguage,
-              title:
-                filterWorker === 'alle'
-                  ? docLanguage === 'DE'
-                    ? 'Gesamtauswertung aller Objekte'
-                    : `${PDF_LABELS[docLanguage].tasksHeader} (${PDF_LABELS[docLanguage].allObjects})`
-                  : `${
-                      docLanguage === 'DE' ? 'Auswertung Mitarbeiter' : PDF_LABELS[docLanguage].colWorker
-                    }: ${users.find((u) => u.id === filterWorker)?.name ?? ''}`,
-            });
-          }}
-          className="flex items-center gap-2 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer min-h-[44px]"
+          onClick={() => setAdminSubTab('disposition')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer min-h-[42px] ${
+            adminSubTab === 'disposition'
+              ? 'bg-orange-500 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
         >
-          <FileDown className="w-4 h-4" />
-          <span>{t('admin.exportTasksPdf')}</span>
+          <ClipboardList className="w-4 h-4 shrink-0" />
+          <span>Disposition &amp; Einsatzleitung</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminSubTab('branding')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer min-h-[42px] ${
+            adminSubTab === 'branding'
+              ? 'bg-orange-500 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Building2 className="w-4 h-4 shrink-0" />
+          <span>Firmen-Branding &amp; Einstellungen</span>
         </button>
       </div>
+
+      {adminSubTab === 'branding' ? (
+        <AdminBrandingSettings />
+      ) : (
+        <>
 
       {/* Official PDF Document Language Setting (Company Legal Export Language) */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -320,6 +376,8 @@ export const AdminDispatcherTab: React.FC<AdminDispatcherTabProps> = ({
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };
